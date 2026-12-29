@@ -60,3 +60,5 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 #where datasets are saved
 DATA_DIR = os.path.join(PROJECT_DIR, "datasets")
 
+RESULTS_DIR = os.path.join(PROJECT_DIR, "results")
+
