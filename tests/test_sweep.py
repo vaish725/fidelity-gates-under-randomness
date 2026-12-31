@@ -11,7 +11,7 @@ from data import collect
 from env import GridWorld
 from gate import true_paths
 from models import make_model
-from run_sweep import auroc, model_paths, sweep_one, true_randomness, wrong_labels
+from run_sweep import auroc, model_paths, sweep_one, true_randomness, wrong_labels, wrong_fraction
 
 
 # ---- AUROC on cases where we know the answer -------------------------------
@@ -76,3 +76,12 @@ def test_sweep_shows_false_alarms_with_randomness():
     rows = sweep_one(0.5,0,collect(0.5, seed=0, n_starts=150), n_oracle=10)
     fa=_get(rows, metric="any", threshold=0.0, model="correct", measure="false_alarm_rate")
     assert fa[0]>0.5
+
+def test_wrong_fraction_is_zero_for_correct_and_consistent_with_labels(small_p03):
+    _, paths = small_p03
+    assert wrong_fraction(paths["correct"],paths["correct"]).max() == 0.0
+    frac = wrong_fraction(paths["teleport"],paths["correct"])
+    labels = wrong_labels(paths["teleport"],paths["correct"])
+    #"wrong at all" must mean exactly "wrong in at least 1 replay"
+    assert np.array_equal(frac>0, labels)
+    assert ((0<=frac) & (frac<=1)).all()
