@@ -12,8 +12,12 @@ Run with: python plots.py   (saves PNGs into results/figures/, about 20 s)
     fig4_auroc.png              can ANY threshold separate wrong models from cirrect ones?
                                 single-reference vs oracle gate, plus per-model detail
     fig5_practice_shift.png     are the state sthe agte keeps less random than the rest?
+    fig6_h2_cloud_gate.png   H2: at the same 5% false alarms, which gate catches more?
+ 
 
 Figures 4 and 5 read results/sweep.csv, so run `python run_sweep.py` first.
+figure 6 reads results/h2.csv (run `python run_h2.py` first).
+
 """
 import csv
 import os
@@ -194,32 +198,38 @@ def fig_flag_rates():
     save(fig, "fig3_flag_rates.png")
 
 
+
 # ---------------------------------------------------------------------------
 # Reading the sweep results (figures 4 and 5)
 # ---------------------------------------------------------------------------
-SWEEP_CSV = os.path.join(config.RESULTS_DIR,"sweep.csv")
+SWEEP_CSV = os.path.join(config.RESULTS_DIR, "sweep.csv")
+H2_CSV = os.path.join(config.RESULTS_DIR, "h2.csv")
 
-def load_sweep():
-    """Read results/sweep.csv into a list of dicts, with 'value' as a number"""
-    with open(SWEEP_CSV, newline="") as f:
-        rows=list(csv.DictReader(f))
+
+def load_sweep(path=SWEEP_CSV):
+    """Read a results CSV into a list of dicts, with 'value' as a number."""
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
     for r in rows:
-        r["value"]=float(r["value"]) #"nan" beacomes float('nan)
+        r["value"] = float(r["value"])   # "nan" becomes float('nan')
     return rows
 
-def seed_stats(rows,**match):
+
+def seed_stats(rows, **match):
     """
     For each p: mean and SD across seeds of the rows matching the given fields.
     CSV values are text, so p is matched as text too ("0.1"), then converted.
     Returns two arrays (means, sds), one entry per p in config.P_VALUES.
     """
-    means, sds=[],[]
+    means, sds = [], []
     for p in config.P_VALUES:
-        vals=[r["value"] for r in rows if r["p"]==str(p) and all(r[k]==str(v) for k,v in match.items())]
+        vals = [r["value"] for r in rows
+                if r["p"] == str(p) and all(r[k] == str(v) for k, v in match.items())]
         vals = np.array([v for v in vals if not np.isnan(v)])
         means.append(vals.mean() if len(vals) else np.nan)
-        sds.append(vals.std(ddof=1) if len(vals)>1 else 0.0)
+        sds.append(vals.std(ddof=1) if len(vals) > 1 else 0.0)
     return np.array(means), np.array(sds)
+
 
 def style_axis(ax, ylabel, ylim):
     ax.set_xticks(config.P_VALUES)
@@ -236,39 +246,52 @@ def style_axis(ax, ylabel, ylim):
 # ---------------------------------------------------------------------------
 # Gates get their own colours, different from the model colours, so that no
 # colour means two different things anywhere in the write-up.
-GATE_COLORS = {"single":"#6a4ce2", "oracle": "#191919"}   # violet, dark grey
+GATE_COLORS = {"single": "#6a4ce2", "oracle": "#191919"}   # violet, dark grey
+
 
 def fig_auroc(rows):
-    x=np.array(config.P_VALUES)
-    fig, (a,b)=plt.subplots(1,2,figsize=(11.5,4.4), sharey=True)
+    x = np.array(config.P_VALUES)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11.5, 4.4), sharey=True)
 
-    #left: pooled over al buggy models, solid=all wrong windows, dashed=clearly wrong windows only (the severity check)
-    lines=[
+    # Left: pooled over all buggy models. Solid = all wrong windows,
+    # dashed = clearly wrong windows only (the severity check).
+    lines = [
         ("single", "auroc", "-", "o", "single-reference gate, all wrong windows"),
         ("single", "auroc_clear", "--", "o", "single-reference gate, clearly wrong only"),
         ("oracle", "auroc", "-", "s", "oracle gate, all wrong windows"),
         ("oracle", "auroc_clear", "--", "s", "oracle gate, clearly wrong only"),
     ]
     for gate, measure, ls, mk, label in lines:
-        metric="mean_step" if gate=="single" else "oracle"
-        mean, sd = seed_stats(rows, metric=metric, model="all_buggy",measure=measure)
-        a.errorbar(x,mean,yerr=sd, color=GATE_COLORS[gate], linestyle=ls, marker=mk, markersize=7, linewidth=2, capsize=3, label=label)
+        metric = "mean_step" if gate == "single" else "oracle"
+        mean, sd = seed_stats(rows, metric=metric, model="all_buggy", measure=measure)
+        a.errorbar(x, mean, yerr=sd, color=GATE_COLORS[gate], linestyle=ls, marker=mk,
+                   markersize=7, linewidth=2, capsize=3, label=label)
     a.axhline(0.5, color=INK_2, linewidth=1, linestyle=":")
-    a.text(0.52,0.515, "coin flip",ha="right",va="bottom",fontsize=8.5,color=INK_2)
-    style_axis(a,"AUROC (1 = perfect, 0.5 = coin flip)",(0.35,1.03))
-    a.legend(frameon=False,loc="upper center",bbox_to_anchor=(0.5,-0.17),ncol=2,fontsize=8.5)
-    a.set_title("All buggy models together", fontsize=10,color=INK,loc="left")
+    a.text(0.52, 0.515, "coin flip", ha="right", va="bottom", fontsize=8.5, color=INK_2)
+    style_axis(a, "AUROC (1 = perfect, 0.5 = coin flip)", (0.35, 1.03))
+    a.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2,
+             fontsize=8.5)
+    a.set_title("All buggy models together", fontsize=10, color=INK, loc="left")
 
-    #right: single-reference gate, per model, clearly wrong windows only
-    for m in ("missing_wall","teleport","overconfident"):
+    # Right: single-reference gate, per model, clearly wrong windows only.
+    for m in ("missing_wall", "teleport", "overconfident"):
         mean, sd = seed_stats(rows, metric="mean_step", model=m, measure="auroc_clear")
-        b.errorbar(x, mean, yerr=sd, color=MODEL_COLORS[m],marker=MODEL_MARKERS[m], markersize=7,linewidth=2,capsize=3,label=m.replace("_"," "))
-    b.axhline(0.5, color=INK_2, linewidth=1,linestyle=":")
-    style_axis(b,"", (0.35,1.03))
-    b.legend(frameon=False, loc="upper center",bbox_to_anchor=(0.5,-0.17),ncol=3,fontsize=8.5)
-    b.set_title("Single-reference gate, per model (clearly wrong windows)",fontsize=10,color=INK,loc="left")
-    fig.suptitle("With randomness, the single-reference gate loses most of its ability " "to tell wrong models from correct ones",x=0.01,ha="left",fontsize=11.5,color=INK,y=1.07)
-    fig.text(0.01,0.97,"Mean of 3 seeds x 1,000 windows; bars = ±1 SD across seeds. " "Clearly wrong = the bug changes the outcome in at least 20% of replays.\n" "The overconfident model is correct at p = 0, so it has no point there.",fontsize=8.5, color=INK_2)
+        b.errorbar(x, mean, yerr=sd, color=MODEL_COLORS[m], marker=MODEL_MARKERS[m],
+                   markersize=7, linewidth=2, capsize=3, label=m.replace("_", " "))
+    b.axhline(0.5, color=INK_2, linewidth=1, linestyle=":")
+    style_axis(b, "", (0.35, 1.03))
+    b.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=3,
+             fontsize=8.5)
+    b.set_title("Single-reference gate, per model (clearly wrong windows)",
+                fontsize=10, color=INK, loc="left")
+
+    fig.suptitle("With randomness, the single-reference gate loses most of its ability "
+                 "to tell wrong models from correct ones", x=0.01, ha="left",
+                 fontsize=11.5, color=INK, y=1.07)
+    fig.text(0.01, 0.97, "Mean of 3 seeds × 1,000 windows; bars = ±1 SD across seeds. "
+             "Clearly wrong = the bug changes the outcome in at least 20% of replays.\n"
+             "The overconfident model is correct at p = 0, so it has no point there.",
+             fontsize=8.5, color=INK_2)
     save(fig, "fig4_auroc.png")
 
 
@@ -276,8 +299,8 @@ def fig_auroc(rows):
 # Figure 5: practice shift
 # ---------------------------------------------------------------------------
 def fig_practice_shift(rows):
-    x=np.array(config.P_VALUES)
-    fig, ax = plt.subplots(figsize=(7.2,4.4))
+    x = np.array(config.P_VALUES)
+    fig, ax = plt.subplots(figsize=(7.2, 4.4))
 
     series = [
         ("randomness_all", "0.0", "#191919", "-", "o", "all recorded states"),
@@ -288,33 +311,111 @@ def fig_practice_shift(rows):
     ]
     for measure, tau, color, ls, mk, label in series:
         mean, sd = seed_stats(rows, metric="mean_step", threshold=tau, measure=measure)
-        ax.errorbar(x,mean,yerr=sd,color=color,linestyle=ls, marker=mk,markersize=7,linewidth=2,capsize=3,label=label)
+        ax.errorbar(x, mean, yerr=sd, color=color, linestyle=ls, marker=mk,
+                    markersize=7, linewidth=2, capsize=3, label=label)
 
-    #note how much of the pool survives at the strictest setting
-    kept, _ = seed_stats(rows, metric="mean_step", threshold="0.0",measure="share_kept",)
-    ax.annotate(f"only {kept[-1]:.0%} of states kept", (x[-1],0.20), xytext=(-8,-22),textcoords="offset points",ha="right",fontsize=8.5,color=INK_2)
+    # Note how much of the pool survives at the strictest setting.
+    kept, _ = seed_stats(rows, metric="mean_step", threshold="0.0", measure="share_kept")
+    ax.annotate(f"only {kept[-1]:.0%} of states kept", (x[-1], 0.20), xytext=(-8, -22),
+                textcoords="offset points", ha="right", fontsize=8.5, color=INK_2)
 
-    style_axis(ax,"true randomness of a state\n(1 - chance of its most likely outcome)",(0,0.75))
-    ax.legend(frameon=False,loc="upper left",fontsize=8.5)
-    ax.set_title("The gate keeps the predictable states and throws out the random ones",fontsize=11, color=INK, loc="left",pad=22)
-    ax.text(0,1.02,"Correct model, mean_step metric. Mean of 3 seeds x 1,000 windows; " "bars = ±1 SD across seeds.",transform=ax.transAxes, fontsize=8.5,color=INK_2)
+    style_axis(ax, "true randomness of a state\n(1 − chance of its most likely outcome)",
+               (0, 0.75))
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    ax.set_title("The gate keeps the predictable states and throws out the random ones",
+                 fontsize=11, color=INK, loc="left", pad=22)
+    ax.text(0, 1.02, "Correct model, mean_step metric. Mean of 3 seeds × 1,000 windows; "
+            "bars = ±1 SD across seeds.", transform=ax.transAxes, fontsize=8.5, color=INK_2)
     save(fig, "fig5_practice_shift.png")
+
+
+# ---------------------------------------------------------------------------
+# Figure 6: H2, the cloud gate
+# ---------------------------------------------------------------------------
+# Colours for the H2 gates: three colourblind-checked hues for the practical
+# gates, and greys for the two reference lines (oracle, uncertainty-only).
+H2_GATES = [
+    # (gate, label, colour, line style, marker)
+    ("single_ref", "single-reference (PROWL-2-style), calibrated", "#6a4ce2", "-", "o"),
+    ("nearest_of_n", "4 rollouts, nearest distance (not normalised)", "#008a17", "-", "^"),
+    ("cloud", "cloud gate: 4 rollouts, normalised by spread (H2)", "#e24d8b", "-", "s"),
+    ("uncertainty_only", "uncertainty only (ignores reality)", "#9c9c9c", ":", "v"),
+    ("oracle", "oracle: true distribution (upper bound)", "#191919", "--", "D"),
+]
+
+
+def fig_h2(rows):
+    x = np.array(config.P_VALUES)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4.6),
+                               gridspec_kw={"width_ratios": [1.25, 1]})
+
+    # Left: catch rate on clearly wrong windows, every gate at ~5% false alarms.
+    for gate, label, color, ls, mk in H2_GATES:
+        mean, sd = seed_stats(rows, gate=gate, model="all_buggy", measure="catch_rate_clear")
+        a.errorbar(x, mean * 100, yerr=sd * 100, color=color, linestyle=ls, marker=mk,
+                   markersize=7, linewidth=2, capsize=3, label=label)
+    style_axis(a, "clearly wrong windows caught (%)", (0, 105))
+    a.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=1,
+             fontsize=8.5)
+    a.set_title("All buggy models together", fontsize=10, color=INK, loc="left")
+
+    # Right: per model, at p = 0.5, grouped bars.
+    models = ("missing_wall", "teleport", "overconfident")
+    gates = [g for g in H2_GATES if g[0] in ("single_ref", "cloud", "oracle")]
+    width = 0.26
+    for j, (gate, label, color, _, _) in enumerate(gates):
+        means, sds = [], []
+        for m in models:
+            vals = [r["value"] for r in rows if r["p"] == "0.5" and r["gate"] == gate
+                    and r["model"] == m and r["measure"] == "catch_rate_clear"]
+            means.append(np.mean(vals) * 100)
+            sds.append(np.std(vals, ddof=1) * 100)
+        pos = np.arange(len(models)) + (j - 1) * width
+        b.bar(pos, means, width=width - 0.03, color=color, yerr=sds, capsize=3,
+              error_kw={"elinewidth": 1, "ecolor": INK_2}, label=label.split(":")[0].split(" (")[0])
+        for xp, v, e in zip(pos, means, sds):
+            # Label above the error bar, not on it.
+            b.text(xp, v + e + 2, f"{v:.0f}", ha="center", va="bottom", fontsize=8, color=INK)
+    b.set_xticks(np.arange(len(models)))
+    b.set_xticklabels([m.replace("_", " ") for m in models])
+    b.set_ylim(0, 105)
+    b.set_ylabel("clearly wrong windows caught (%)")
+    b.yaxis.grid(True, color=GRID, linewidth=0.8)
+    b.set_axisbelow(True)
+    b.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=3,
+             fontsize=8.5)
+    b.set_title("Per model, at p = 0.5", fontsize=10, color=INK, loc="left")
+
+    fig.suptitle("At the same 5% false-alarm rate, the cloud gate catches more errors, "
+                 "but the gain is almost entirely the calibration error", x=0.01, ha="left",
+                 fontsize=11.5, color=INK, y=1.07)
+    fig.text(0.01, 0.97, "Every gate's threshold is set by split conformal prediction "
+             "(target 5% false alarms on the correct model; measured 4-6%). "
+             "Mean of 3 seeds; bars = ±1 SD across seeds.\n"
+             "Clearly wrong = the bug changes the outcome in at least 20% of replays.",
+             fontsize=8.5, color=INK_2)
+    save(fig, "fig6_h2_cloud_gate.png")
 
 
 def save(fig, name):
     os.makedirs(FIG_DIR, exist_ok=True)
-    path=os.path.join(FIG_DIR, name)
+    path = os.path.join(FIG_DIR, name)
     fig.savefig(path)
     plt.close(fig)
     print("saved", os.path.relpath(path, config.PROJECT_DIR))
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     fig_world()
     fig_outcome_spread()
     fig_flag_rates()
     if os.path.exists(SWEEP_CSV):
-        rows=load_sweep()
+        rows = load_sweep()
         fig_auroc(rows)
         fig_practice_shift(rows)
     else:
         print("Skipping figures 4 and 5: run `python run_sweep.py` first.")
+    if os.path.exists(H2_CSV):
+        fig_h2(load_sweep(H2_CSV))
+    else:
+        print("Skipping figure 6: run `python run_h2.py` first.")

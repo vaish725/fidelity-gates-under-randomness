@@ -62,3 +62,19 @@ DATA_DIR = os.path.join(PROJECT_DIR, "datasets")
 
 RESULTS_DIR = os.path.join(PROJECT_DIR, "results")
 
+
+# ---------------------------------------------------------------------------
+# H2: the cloud gate (see cloud.py)
+# ---------------------------------------------------------------------------
+#Imagined rollouts per window. 4 matches the number of proposal cites for PROWL-2's uncertainty
+#control, so cloud gate needs no more samples
+CLOUD_N=4
+#smootjing constant in surprise score (in grid cells), stops the score
+#from dividing by 0 when all N rollouts are identical
+CLOUD_EPS=0.25
+#target false-alarm rate for conformal threshold (the proposal's 5%)
+ALPHA=0.05
+#share of each dataset's windows used to calibrate thresholds; the rest test.
+CALIB_SHARE =0.5
+CLOUD_SEED_BASE=100_000
+SPLIT_SEED_OFFSET=300
